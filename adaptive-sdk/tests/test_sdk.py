@@ -365,3 +365,160 @@ def test_symbols_are_isolated():
     assert state_x.buckets_filled > 0
     assert state_y.buckets_filled == 0
     assert state_y.is_ready is False
+
+
+# ---------------------------------------------------------------------------
+# OBI direction (regression for v1.1 bug: branches were swapped)
+# ---------------------------------------------------------------------------
+
+
+def test_obi_align_rewards_bid_pressure_for_sell_exhaustion():
+    """SELL_EXHAUSTION expects an upward bounce, so obi > 0 must raise confidence."""
+    cfg = _fast_cfg()
+    # Positive OBI (bid pressure) -> supports sell-exhaustion setup.
+    c_pos = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=+0.5,
+        has_book=True,
+        exhaustion_type=ExhaustionType.SELL_EXHAUSTION,
+    )
+    c_neg = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=-0.5,
+        has_book=True,
+        exhaustion_type=ExhaustionType.SELL_EXHAUSTION,
+    )
+    assert c_pos > c_neg, (
+        "SELL_EXHAUSTION confidence must increase with bid pressure (obi > 0). "
+        "Prior to v1.2 the branch was swapped."
+    )
+
+
+def test_obi_align_rewards_ask_pressure_for_buy_exhaustion():
+    """BUY_EXHAUSTION expects a downward bounce, so obi < 0 must raise confidence."""
+    cfg = _fast_cfg()
+    c_pos = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=+0.5,
+        has_book=True,
+        exhaustion_type=ExhaustionType.BUY_EXHAUSTION,
+    )
+    c_neg = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=-0.5,
+        has_book=True,
+        exhaustion_type=ExhaustionType.BUY_EXHAUSTION,
+    )
+    assert c_neg > c_pos, "BUY_EXHAUSTION confidence must rise with ask pressure (obi < 0)."
+
+
+def test_obi_neutral_without_book_data():
+    cfg = _fast_cfg()
+    c = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=0.9,  # must be ignored
+        has_book=False,
+        exhaustion_type=ExhaustionType.SELL_EXHAUSTION,
+    )
+    c_zero = AdaptiveAnalyticsSDK._compute_confidence(
+        z_relevant=2.0,
+        z_threshold=1.0,
+        cfg=cfg,
+        vpin=0.4,
+        vpin_high_eff=cfg.vpin_high,
+        obi=0.0,
+        has_book=False,
+        exhaustion_type=ExhaustionType.SELL_EXHAUSTION,
+    )
+    assert c == c_zero
+
+
+# ---------------------------------------------------------------------------
+# RV-scaling: toxicity gate and state exposure
+# ---------------------------------------------------------------------------
+
+
+def test_scaled_vpin_thresholds_no_op_when_disabled():
+    cfg = _fast_cfg(rv_scaling_enabled=False)
+    high, mid = AdaptiveAnalyticsSDK._scaled_vpin_thresholds(cfg, rv_regime=2.5)
+    assert high == cfg.vpin_high
+    assert mid == cfg.vpin_mid
+
+
+def test_scaled_vpin_thresholds_raise_bar_in_high_regime():
+    cfg = _fast_cfg(
+        rv_scaling_enabled=True,
+        vpin_mid=0.30,
+        vpin_high=0.50,
+        rv_vpin_scale_exponent=0.5,
+    )
+    high_calm, mid_calm = AdaptiveAnalyticsSDK._scaled_vpin_thresholds(cfg, rv_regime=1.0)
+    high_hot, mid_hot = AdaptiveAnalyticsSDK._scaled_vpin_thresholds(cfg, rv_regime=4.0)
+    assert high_hot > high_calm
+    assert mid_hot > mid_calm
+    assert high_hot <= 1.0
+
+
+def test_scaled_vpin_thresholds_does_not_lower_bar_in_quiet_regime():
+    cfg = _fast_cfg(rv_scaling_enabled=True, vpin_mid=0.30, vpin_high=0.50)
+    high, mid = AdaptiveAnalyticsSDK._scaled_vpin_thresholds(cfg, rv_regime=0.5)
+    # Quiet regime must NOT reduce the bar below the configured defaults.
+    assert high == cfg.vpin_high
+    assert mid == cfg.vpin_mid
+
+
+def test_rv_regime_surfaced_in_symbol_state():
+    cfg = _fast_cfg(rv_scaling_enabled=True, rv_min_returns=5)
+    sdk = AdaptiveAnalyticsSDK(GlobalConfig())
+    sdk.register_symbol("X", cfg)
+    # Seed with a calm stretch and then a burst.
+    ts = 0.0
+    price = 100.0
+    for _ in range(100):
+        price *= 1.0 + 1e-5
+        sdk.on_trade(_tick("X", price, 1.0, True, ts))
+        ts += 0.02
+    for _ in range(60):
+        price *= 1.0 + 0.01
+        sdk.on_trade(_tick("X", price, 1.0, False, ts))
+        ts += 0.02
+    state = sdk.get_state("X")
+    assert state.rv_regime >= 1.0
+    assert state.buy_exhaustion_z_velocity == state.buy_exhaustion_z_velocity  # finite
+    assert state.sell_exhaustion_z_velocity == state.sell_exhaustion_z_velocity
+
+
+def test_extrema_guard_static_when_k_is_zero():
+    from adaptive_sdk.sdk import _EXTREMA_GUARD
+
+    cfg = _fast_cfg(extrema_guard_k=0.0)
+    assert AdaptiveAnalyticsSDK._effective_extrema_guard(cfg, rv_regime=5.0) == _EXTREMA_GUARD
+
+
+def test_extrema_guard_widens_in_high_rv_regime():
+    from adaptive_sdk.sdk import _EXTREMA_GUARD
+
+    cfg = _fast_cfg(extrema_guard_k=2.0)
+    guard_calm = AdaptiveAnalyticsSDK._effective_extrema_guard(cfg, rv_regime=1.0)
+    guard_hot = AdaptiveAnalyticsSDK._effective_extrema_guard(cfg, rv_regime=4.0)
+    assert guard_hot >= guard_calm >= _EXTREMA_GUARD

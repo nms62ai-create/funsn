@@ -139,6 +139,15 @@ class ExhaustionDetector:
     ``EWMAEWVar`` and the accumulators reset. The instantaneous
     ``z_*_flow`` is computed against the current (possibly partial) window's
     running total -- i.e. a mid-window burst spikes Z before the window closes.
+
+    Velocity (``z_*_velocity``) is an EWMA over the first differences of the
+    instantaneous Z-stream. It answers "how fast is Z rising right now?",
+    which for short (1-4 s) funding setups is a much more actionable signal
+    than the peak Z itself -- by the time peak Z is reached, any reactive
+    market order from Tokyo-grade latency is already too late. Velocity is
+    sampled lazily (on the next ``on_trade`` call after a new tick) rather
+    than on a wall-clock tick to avoid extra timers; for funding-grade flow
+    densities this yields several dozen velocity observations per second.
     """
 
     __slots__ = (
@@ -151,6 +160,11 @@ class ExhaustionDetector:
         "_buy_stats",
         "_sell_stats",
         "_tick_count",
+        "_z_buy_prev",
+        "_z_sell_prev",
+        "_z_prev_ts",
+        "_z_buy_velocity_stats",
+        "_z_sell_velocity_stats",
     )
 
     def __init__(self, config: SymbolConfig) -> None:
@@ -165,6 +179,15 @@ class ExhaustionDetector:
         self._buy_stats = EWMAEWVar(config.flow_lambda)
         self._sell_stats = EWMAEWVar(config.flow_lambda)
         self._tick_count = 0
+        # Velocity state: previous Z samples and their timestamp for dZ/dt,
+        # plus EWVar stats over the first differences to produce a smoothed,
+        # variance-normalizable velocity reading.
+        self._z_buy_prev: Optional[float] = None
+        self._z_sell_prev: Optional[float] = None
+        self._z_prev_ts: Optional[float] = None
+        velocity_lambda = float(getattr(config, "velocity_lambda", 0.3) or 0.3)
+        self._z_buy_velocity_stats = EWMAEWVar(velocity_lambda)
+        self._z_sell_velocity_stats = EWMAEWVar(velocity_lambda)
 
     def on_trade(self, tick: TradeTick) -> None:
         """Ingest a trade: updates extrema, flow accumulators, and rolls windows."""
@@ -190,6 +213,30 @@ class ExhaustionDetector:
         else:
             self._curr_buy += tick.quantity
 
+        # Velocity: one update per tick, using the instantaneous Z-score
+        # implied by the (possibly partial) current window. Time-normalized
+        # (dZ/s) so the metric is comparable across flow_window settings.
+        self._update_velocity(tick.timestamp)
+
+    def _update_velocity(self, ts: float) -> None:
+        z_buy = self._buy_stats.z_score(self._curr_buy)
+        z_sell = self._sell_stats.z_score(self._curr_sell)
+        prev_ts = self._z_prev_ts
+        prev_buy = self._z_buy_prev
+        prev_sell = self._z_sell_prev
+        self._z_buy_prev = z_buy
+        self._z_sell_prev = z_sell
+        self._z_prev_ts = ts
+        if prev_ts is None or prev_buy is None or prev_sell is None:
+            return
+        dt = ts - prev_ts
+        if dt <= 0.0:
+            return
+        # dZ/dt in sigma-per-second. Division by dt makes the measurement
+        # independent of tick-density differences between symbols.
+        self._z_buy_velocity_stats.update((z_buy - prev_buy) / dt)
+        self._z_sell_velocity_stats.update((z_sell - prev_sell) / dt)
+
     @property
     def z_buy_flow(self) -> float:
         return self._buy_stats.z_score(self._curr_buy)
@@ -197,6 +244,24 @@ class ExhaustionDetector:
     @property
     def z_sell_flow(self) -> float:
         return self._sell_stats.z_score(self._curr_sell)
+
+    @property
+    def z_buy_velocity(self) -> float:
+        """Smoothed EWMA mean of ``d(z_buy_flow)/dt`` in sigma-per-second.
+
+        Seeded from the first delta; reads ``0.0`` before any pair of
+        consecutive ticks with distinct timestamps has been observed.
+        """
+        if self._z_buy_velocity_stats.count == 0:
+            return 0.0
+        return self._z_buy_velocity_stats.mean
+
+    @property
+    def z_sell_velocity(self) -> float:
+        """Smoothed EWMA mean of ``d(z_sell_flow)/dt`` in sigma-per-second."""
+        if self._z_sell_velocity_stats.count == 0:
+            return 0.0
+        return self._z_sell_velocity_stats.mean
 
     @property
     def local_high(self) -> float:

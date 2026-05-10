@@ -164,7 +164,14 @@ class Outcome:
 
 @dataclass(slots=True, frozen=True)
 class SymbolState:
-    """Polling view of a symbol's current analytics state."""
+    """Polling view of a symbol's current analytics state.
+
+    ``rv_regime``, ``sell_exhaustion_z_velocity`` and
+    ``buy_exhaustion_z_velocity`` are observability-only fields exposed for
+    upstream diagnostics and UI dashboards. They default to ``0.0`` for
+    backwards-compatibility with callers that built ``SymbolState`` manually
+    prior to v1.2.
+    """
 
     is_ready: bool
     vpin: float
@@ -172,6 +179,9 @@ class SymbolState:
     buy_exhaustion_z: float
     pending_signals_count: int
     buckets_filled: int
+    rv_regime: float = 1.0
+    sell_exhaustion_z_velocity: float = 0.0
+    buy_exhaustion_z_velocity: float = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +223,31 @@ class SymbolConfig:
     price_extrema_window_ms: int = 3000
     flow_window_ms: int = 1000
     flow_lambda: float = 0.06
+
+    # Velocity detector (flow Z rate-of-change).
+    # ``velocity_thresholds`` is the MAB arm axis in funding-mode: an arm fires
+    # when the per-window Z-velocity (dZ/dt in sigma / flow_window units) exceeds
+    # the arm's threshold. ``z_floor`` is an absolute anti-noise gate: if the
+    # raw |Z| is below this value we do not fire regardless of velocity.
+    # ``velocity_lambda`` controls the EWMA smoothing on the velocity stream.
+    # When ``None`` (default), the legacy z-threshold trigger is used; set any
+    # numeric tuple to enable the velocity-triggered pathway.
+    velocity_thresholds: Optional[tuple[float, float, float]] = None
+    z_floor: float = 0.0
+    velocity_lambda: float = 0.3
+
+    # Realized-volatility tracker. Two EWMAs over per-tick log returns feed a
+    # ``rv_regime = sqrt(fast_var / slow_var)`` multiplier, clamped to
+    # ``rv_regime_range``. ``rv_regime`` scales ``vpin_high`` (and linearly
+    # ``vpin_mid``) and the ``price_extrema_window`` guard. Defaults keep the
+    # pre-v1.2 behavior (multiplier == 1.0) until ``rv_scaling_enabled`` is on.
+    rv_scaling_enabled: bool = False
+    rv_fast_lambda: float = 0.05
+    rv_slow_lambda: float = 0.004
+    rv_min_returns: int = 30
+    rv_regime_range: tuple[float, float] = (0.5, 4.0)
+    rv_vpin_scale_exponent: float = 0.5
+    extrema_guard_k: float = 0.0  # 0.0 keeps fixed _EXTREMA_GUARD behaviour
 
     # Toxicity gate / confidence
     vpin_mid: float = 0.30
