@@ -1,0 +1,857 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>sniper-v4 Terminal</title>
+    <meta name="description" content="Funding rate arbitrage trading terminal">
+    <link rel="icon" type="image/svg+xml" href="/assets/sniper-v4-favicon.svg">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="app" id="app">
+        <!-- �"��"��"� Header �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"� -->
+        <header class="header">
+            <div class="header-left">
+                <span class="logo">SNIPER V4</span>
+                <span class="logo-dot"></span>
+            </div>
+            <div class="header-right">
+                <div class="ws-status">
+                    <span class="ws-status-dot" id="wsStatusDot"></span>
+                    <span id="wsStatusText">Отключен</span>
+                </div>
+                <button class="btn-logout" id="btnLogout" title="Выйти">Выход</button>
+            </div>
+        </header>
+
+        <!-- �"��"��"� Tab Navigation �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"� -->
+        <nav class="tabs-nav">
+            <button class="tab-btn active" data-tab="funding" id="tabFunding">
+                📊 Фандинг
+            </button>
+            <button class="tab-btn" data-tab="spread" id="tabSpread">
+                Spread Scanner
+            </button>
+            <button class="tab-btn" data-tab="spreadhistory" id="tabSpreadHistory">
+                Spread History
+            </button>
+            <button class="tab-btn" data-tab="trading" id="tabTrading">
+                ⚡ Торговля
+            </button>
+            <button class="tab-btn" data-tab="history" id="tabHistory">
+                📋 История
+            </button>
+            <button class="tab-btn" data-tab="settings" id="tabSettings">
+                ⚙️ Настройки
+            </button>
+        </nav>
+
+        <!-- �"��"��"� Tab Panels �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"� -->
+        <div class="tabs-content">
+
+            <!-- FUNDING TAB -->
+            <div class="tab-panel active" id="panelFunding">
+                <div class="toolbar">
+                    <span class="toolbar-label">Мин. порог:</span>
+                    <input type="number" class="form-input" id="thresholdInput" 
+                           value="-0.4" step="0.1" style="width: 100px">
+                    <span class="toolbar-label">%</span>
+                    <button class="btn btn-sm btn-outline" id="btnApplyThreshold">
+                        Применить
+                    </button>
+                    <button class="btn btn-sm btn-outline" id="btnRefreshFunding">
+                        🔄 Обновить
+                    </button>
+                    <span class="status-spacer"></span>
+                    <span class="toolbar-count" id="fundingCount">0 инструментов</span>
+                </div>
+                <div class="data-table-wrapper" style="max-height: calc(100vh - 230px); overflow-y: auto;">
+                    <table class="data-table" id="fundingTable">
+                        <thead>
+                            <tr>
+                                <th data-sort="symbol">Инструмент</th>
+                                <th data-sort="exchange">Биржа</th>
+                                <th data-sort="rate">Funding Rate</th>
+                                <th data-sort="next_funding_time">Следующий расчёт</th>
+                                <th data-sort="time_to_funding">До фандинга (чч:мм)</th>
+                                <th data-sort="mark_price">Mark Price</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fundingTableBody">
+                            <tr><td colspan="6" class="empty-state">
+                                <span class="empty-state-icon">📉</span>
+                                Загрузка данных...
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SPREAD TAB -->
+            <div class="tab-panel" id="panelSpread">
+                <div class="toolbar">
+                    <span class="toolbar-label">Min spread:</span>
+                    <input type="number" class="form-input" id="spreadThresholdInput" value="0.6" step="0.1" style="width: 100px">
+                    <span class="toolbar-label">%</span>
+                    <button class="btn btn-sm btn-outline" id="btnApplySpreadThreshold">Apply</button>
+                    <button class="btn btn-sm btn-outline" id="btnRefreshSpreadOverview">Refresh</button>
+                    <div class="spread-view-toggle">
+                        <button class="btn btn-sm btn-outline active" id="btnSpreadViewLive" type="button">Live</button>
+                        <button class="btn btn-sm btn-outline" id="btnSpreadViewQualified" type="button">Устойчивый спред</button>
+                    </div>
+                    <select class="form-select" id="spreadResolutionSelect" style="width: 90px;">
+                        <option value="1m">1m</option>
+                        <option value="5m" selected>5m</option>
+                        <option value="15m">15m</option>
+                        <option value="1h">1h</option>
+                    </select>
+                    <select class="form-select" id="spreadRangeSelect" style="width: 90px;">
+                        <option value="1h">1h</option>
+                        <option value="4h">4h</option>
+                        <option value="12h">12h</option>
+                        <option value="1d" selected>1d</option>
+                        <option value="3d">3d</option>
+                        <option value="7d">7d</option>
+                    </select>
+                    <button class="btn btn-sm btn-outline" id="btnSpreadStartScanning" type="button">Start scanning</button>
+                    <button class="btn btn-sm btn-outline" id="btnSpreadConnectWs" type="button">Connect WS</button>
+                    <button class="btn btn-sm btn-outline" id="btnSpreadJumpToNow" type="button">Jump to now</button>
+                    <span class="status-spacer"></span>
+                    <span class="toolbar-count" id="spreadCount">0 symbols</span>
+                </div>
+                <div class="spread-layout spread-workspace">
+                    <aside class="spread-list-panel">
+                        <div class="section-header">
+                            <span class="section-title">Opportunities</span>
+                        </div>
+                        <div id="spreadOpportunitiesList" class="spread-opportunities-list">
+                            <div class="empty-state" style="padding: 20px;">
+                                <span>No live spreads yet</span>
+                            </div>
+                        </div>
+                    </aside>
+                    <section class="spread-main-column">
+                        <div class="spread-chart-panel">
+                            <div class="section-header">
+                                <span class="section-title" id="spreadChartTitle">Spread History</span>
+                            </div>
+                            <div class="spread-chart-toolbar">
+                                <div class="spread-toggle-group">
+                                    <button class="btn btn-sm btn-outline active" id="btnSpreadTogglePrices" type="button">Prices</button>
+                                    <button class="btn btn-sm btn-outline active" id="btnSpreadToggleSpread" type="button">Spread</button>
+                                    <button class="btn btn-sm btn-outline" id="btnSpreadToggleZScore" type="button">Z-score</button>
+                                    <button class="btn btn-sm btn-outline active" id="btnSpreadToggleStdBands" type="button">Std Bands</button>
+                                </div>
+                                <div class="spread-chart-status" id="spreadChartStatus">Live</div>
+                            </div>
+                            <div id="spreadChartContainer"></div>
+                        </div>
+                        <div class="spread-details-panel">
+                            <div class="section-header">
+                                <span class="section-title">Details</span>
+                            </div>
+                            <div id="spreadStatsGrid" class="spread-stats-grid">
+                                <div class="empty-state" style="padding: 20px;">
+                                    <span>Select a symbol from the left</span>
+                                </div>
+                            </div>
+                            <div id="spreadDetailsCard" class="spread-details-card">
+                                <div class="empty-state" style="padding: 20px;">
+                                    <span>Select a symbol from the left</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                    <aside class="spread-trade-panel" id="spreadTradePanel">
+                        <div class="section-header">
+                            <span class="section-title">Spread Trading</span>
+                            <span class="spread-trade-shell-badge">Phase 2 UI</span>
+                        </div>
+                        <div class="spread-trade-card spread-trade-summary">
+                            <div class="spread-trade-summary-top">
+                                <div>
+                                    <div class="spread-trade-caption">Selected symbol</div>
+                                    <div class="spread-trade-symbol" id="spreadTradeSymbol">No symbol</div>
+                                </div>
+                                <div class="spread-trade-badges">
+                                    <span class="spread-trade-badge" id="spreadTradeConnectionBadge">WS offline</span>
+                                    <span class="spread-trade-badge" id="spreadTradeActivityBadge">Idle</span>
+                                </div>
+                            </div>
+                            <div class="spread-trade-summary-grid" id="spreadTradeWidgetGrid">
+                                <div class="spread-trade-widget">
+                                    <span class="spread-trade-caption">Scanner state</span>
+                                    <strong id="spreadTradeScannerState">Idle</strong>
+                                </div>
+                                <div class="spread-trade-widget">
+                                    <span class="spread-trade-caption">WS state</span>
+                                    <strong id="spreadTradeWsState">Offline</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card">
+                            <div class="spread-trade-card-title">Controls</div>
+                            <div class="spread-trade-control-grid" id="spreadTradeControlGrid">
+                                <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-primary" id="btnSpreadTradeStartScanning" type="button">Start scanning</button>
+                                <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-ws" id="btnSpreadTradeConnectWs" type="button">Connect WS</button>
+                                <button class="btn btn-sm btn-outline spread-trade-action" id="btnSpreadTradePreviewOrder" type="button">Preview spread</button>
+                                <button class="btn btn-sm btn-outline spread-trade-action" id="btnSpreadTradeClearLog" type="button">Clear log</button>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card">
+                            <div class="spread-trade-card-title">Trade</div>
+                            <div class="spread-trade-form-grid">
+                                <label class="spread-trade-form-field">
+                                    <span class="spread-trade-caption">Notional USDT</span>
+                                    <input type="number" class="form-input" id="spreadTradeNotional" value="100" min="1" step="1">
+                                </label>
+                                <label class="spread-trade-form-field">
+                                    <span class="spread-trade-caption">Leverage</span>
+                                    <input type="number" class="form-input" id="spreadTradeLeverage" value="3" min="1" max="50" step="1">
+                                </label>
+                            </div>
+                            <p class="spread-trade-hint">Market entry uses live bid/ask quotes as a size reference for both legs.</p>
+                            <div class="spread-trade-action-grid" id="spreadTradeActionGrid">
+                                <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-buy" id="btnSpreadTradeBuySpread" type="button">КУПИТЬ СПРЕД</button>
+                                <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-sell" id="btnSpreadTradeSellSpread" type="button">ПРОДАТЬ СПРЕД</button>
+                                <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-close-all" id="btnSpreadTradeCloseAll" type="button">ЗАКРЫТЬ ВСЕ</button>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card spread-position-card" id="spreadActivePositionCard">
+                            <div class="spread-trade-log-header">
+                                <span class="spread-trade-card-title">Active Position</span>
+                                <div class="spread-position-actions">
+                                    <button class="btn btn-sm btn-outline spread-trade-action spread-trade-action-close-all" id="btnSpreadClosePosition" type="button">Close Position</button>
+                                    <button class="btn btn-sm btn-outline spread-trade-action" id="btnSpreadRecoverPosition" type="button">Retry Close</button>
+                                </div>
+                            </div>
+                            <div class="spread-position-empty" id="spreadActivePositionEmpty">No active spread position</div>
+                            <div class="spread-position-stack">
+                                <div class="spread-position-line"><span>Status</span><strong id="spreadActivePositionStatus">Idle</strong></div>
+                                <div class="spread-position-line"><span>Net PnL</span><strong id="spreadActivePositionPnl">-</strong></div>
+                                <div class="spread-position-line"><span>Fees</span><strong id="spreadActivePositionFees">-</strong></div>
+                                <div class="spread-position-line"><span>Spread side</span><strong id="spreadActivePositionSide">-</strong></div>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card spread-position-history-card">
+                            <div class="spread-trade-card-title">Spread Position History</div>
+                            <div class="spread-position-history" id="spreadPositionHistory">
+                                <div class="spread-position-history-empty">No spread history yet</div>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card">
+                            <div class="spread-trade-card-title">Widgets</div>
+                            <div class="spread-trade-stack">
+                                <div class="spread-trade-widget spread-trade-widget-wide">
+                                    <span class="spread-trade-caption">Scanner status</span>
+                                    <strong id="spreadTradeScannerStatus">Waiting for activation</strong>
+                                </div>
+                                <div class="spread-trade-widget spread-trade-widget-wide">
+                                    <span class="spread-trade-caption">Execution note</span>
+                                    <strong id="spreadTradeExecutionNote">No spread execution engine connected yet</strong>
+                                </div>
+                                <div class="spread-trade-widget spread-trade-widget-wide">
+                                    <span class="spread-trade-caption">Target spread</span>
+                                    <strong id="spreadTradeTargetSpread">Use selected opportunity</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="spread-trade-card spread-trade-log-card">
+                            <div class="spread-trade-log-header">
+                                <span class="spread-trade-card-title">Log</span>
+                                <span class="spread-trade-log-hint">UI shell</span>
+                            </div>
+                            <div class="spread-trade-log" id="spreadTradeLog">
+                                <div class="spread-trade-log-entry">Phase 2 UI shell ready.</div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+            </div>
+
+            <!-- TRADING TAB -->
+            <div class="tab-panel" id="panelTrading">
+                <div class="trading-layout">
+                    <!-- Left: Trade Configuration Form -->
+                    <div class="trading-form-panel">
+                        <div class="settings-card">
+                            <h3>⚡ Новая сделка</h3>
+                            <div class="form-group">
+                                <label>Биржа</label>
+                                <select class="form-select" id="tradeExchange">
+                                    <option value="binance">Binance</option>
+                                    <option value="bybit">Bybit</option>
+                                    <option value="gate" disabled>Gate (v0.2)</option>
+                                    <option value="mexc" disabled>MEXC (v0.2)</option>
+                                    <option value="okx" disabled>OKX (v0.2)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Инструмент</label>
+                                <input type="text" class="form-input" id="tradeSymbol" 
+                                       placeholder="ETHUSDT" autocomplete="off">
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Время T0 (UTC)</label>
+                                    <input type="text" class="form-input" id="tradeT0" 
+                                           placeholder="08:00:00.000">
+                                </div>
+                                <div class="form-group">
+                                    <label>Объём</label>
+                                    <div class="input-with-select">
+                                        <input type="number" class="form-input trade-quantity-input" id="tradeQuantity" 
+                                               placeholder="100" step="any" min="0">
+                                        <select class="form-select quantity-mode-select" id="tradeQuantityMode">
+                                            <option value="usdt" selected>USDT</option>
+                                            <option value="coin">Коины</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Фандинг (%)</label>
+                                    <input type="number" class="form-input" id="tradeFunding" 
+                                           placeholder="0.5" step="0.01" min="0">
+                                </div>
+                                <div class="form-group">
+                                    <label>ПРОСКАЛЬЗЫВАНИЕ %</label>
+                                    <input type="number" class="form-input" id="tradeFF"
+                                           placeholder="0.8" step="0.01" min="0" value="0">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Плечо</label>
+                                    <input type="number" class="form-input" id="tradeLeverage" 
+                                           value="5" min="1" max="125">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Стратегия входа</label>
+                                <div class="strategy-group">
+                                    <div class="strategy-option">
+                                        <input type="radio" name="strategy" value="A" id="stratA" checked>
+                                        <label for="stratA">
+                                            <span class="strategy-letter">A</span>
+                                            <span class="strategy-desc">Aggressive Dynamic Offset</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option">
+                                        <input type="radio" name="strategy" value="B" id="stratB">
+                                        <label for="stratB">
+                                            <span class="strategy-letter">B</span>
+                                            <span class="strategy-desc">Best Ask</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option">
+                                        <input type="radio" name="strategy" value="C" id="stratC">
+                                        <label for="stratC">
+                                            <span class="strategy-letter">C</span>
+                                            <span class="strategy-desc">Ask − 1 тик</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option">
+                                        <input type="radio" name="strategy" value="D" id="stratD">
+                                        <label for="stratD">
+                                            <span class="strategy-letter">D</span>
+                                            <span class="strategy-desc">Legacy Best Bid</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option strategy-option-wall">
+                                        <input type="radio" name="strategy" value="W" id="stratW">
+                                        <label for="stratW">
+                                            <span class="strategy-letter strategy-letter-wall">W</span>
+                                            <span class="strategy-desc">Bybit Wall</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option strategy-option-lc">
+                                        <input type="radio" name="strategy" value="L" id="stratL">
+                                        <label for="stratL">
+                                            <span class="strategy-letter strategy-letter-lc">L</span>
+                                            <span class="strategy-desc">Ловля пролива</span>
+                                        </label>
+                                    </div>
+                                    <div class="strategy-option strategy-option-lc">
+                                        <input type="radio" name="strategy" value="L1" id="stratL1">
+                                        <label for="stratL1">
+                                            <span class="strategy-letter strategy-letter-lc">L1</span>
+                                            <span class="strategy-desc">Simple LC</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="lc-panel wall-panel" id="wallPanel">
+                                <div class="lc-panel-header">
+                                    <span class="lc-panel-title wall-panel-title">Bybit Wall</span>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Baseline (сек)</label>
+                                        <input type="number" class="form-input" id="wallBaselineSeconds"
+                                               value="20" step="1" min="5" max="60">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Entry window (мс)</label>
+                                        <input type="number" class="form-input" id="wallEntryWindowMs"
+                                               value="250" step="25" min="50" max="1000">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Bid x baseline</label>
+                                        <input type="number" class="form-input" id="wallMinBidMultiplier"
+                                               value="2.5" step="0.1" min="1" max="20">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Band ниже mid (%)</label>
+                                        <input type="number" class="form-input" id="wallBaselineBandPct"
+                                               value="1.0" step="0.1" min="0.1" max="5">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Danger window (сек)</label>
+                                        <input type="number" class="form-input" id="wallDangerWindowSeconds"
+                                               value="2" step="0.5" min="0.5" max="10">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Position timeout (сек)</label>
+                                        <input type="number" class="form-input" id="wallPositionTimeoutSeconds"
+                                               value="15" step="1" min="1" max="60">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>IOC offset (%)</label>
+                                        <input type="number" class="form-input" id="wallIocOffsetPct"
+                                               value="0.03" step="0.01" min="0" max="1">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>SDK</label>
+                                        <select class="form-select" id="wallSdkMode">
+                                            <option value="off">Off</option>
+                                            <option value="log_only" selected>Log only</option>
+                                            <option value="guard">Guard</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ═══ Liquidity Catch Settings Panel ═══ -->
+                            <div class="lc-panel" id="lcPanel">
+                                <div class="lc-panel-header">
+                                    <span class="lc-panel-title">🎯 Liquidity Catch</span>
+                                    <div class="lc-test-toggle">
+                                        <span class="lc-test-label">🧪 Тест</span>
+                                        <label class="toggle-switch" id="lcTestModeSwitch">
+                                            <input type="checkbox" id="lcTestMode">
+                                            <span class="toggle-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="lc-test-warning" id="lcTestWarning">
+                                    ⚠️ Тестовый режим — фильтры отключены, квалификация пропускается
+                                </div>
+
+                                <div class="form-group">
+                                    <label>Test Drop Multiple (только для теста)</label>
+                                    <input type="number" class="form-input" id="lcTestDropMultiple"
+                                           value="1.00" step="0.05" min="0.10" max="10.00">
+                                </div>
+
+                                <div class="form-row">
+                                    <div class="form-group" data-lc-advanced="true">
+                                        <label>Ордеров в ladder</label>
+                                        <select class="form-select" id="lcLadderCount">
+                                            <option value="2">2</option>
+                                            <option value="3" selected>3</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Смещение постановки до T0 (мс)</label>
+                                        <input type="number" class="form-input" id="lcPlacementOffsetMs"
+                                               value="100" step="50" min="0" max="10000">
+                                    </div>
+                                </div>
+
+                                <div class="form-group" data-lc-advanced="true">
+                                    <label>Веса ladder (%)</label>
+                                    <div class="lc-weights-row" id="lcWeightsRow">
+                                        <input type="number" class="form-input lc-weight-input" id="lcWeight0"
+                                               value="20" min="1" max="99" step="1">
+                                        <span class="lc-weight-sep">/</span>
+                                        <input type="number" class="form-input lc-weight-input" id="lcWeight1"
+                                               value="30" min="1" max="99" step="1">
+                                        <span class="lc-weight-sep">/</span>
+                                        <input type="number" class="form-input lc-weight-input" id="lcWeight2"
+                                               value="50" min="1" max="99" step="1">
+                                        <span class="lc-weight-total" id="lcWeightTotal">= 100%</span>
+                                    </div>
+                                </div>
+
+                                <div class="form-row" data-lc-advanced="true">
+                                    <div class="form-group">
+                                        <label>Stop-Loss (%)</label>
+                                        <input type="number" class="form-input" id="lcStopLoss"
+                                               value="2.0" step="0.1" min="0.1" max="20">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Take-Profit (% rebound)</label>
+                                        <input type="number" class="form-input" id="lcTakeProfit"
+                                               value="80" step="5" min="10" max="100">
+                                    </div>
+                                </div>
+
+                                <div class="form-row" data-lc-advanced="true">
+                                    <div class="form-group">
+                                        <label>Profit Protection (%)</label>
+                                        <input type="number" class="form-input" id="lcProfitActivation"
+                                               value="50" step="5" min="10" max="90">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Profit Lock (%)</label>
+                                        <input type="number" class="form-input" id="lcProfitLock"
+                                               value="50" step="5" min="10" max="90">
+                                    </div>
+                                </div>
+
+                                <div class="form-row" data-lc-advanced="true">
+                                    <div class="form-group">
+                                        <label>Добавочная глубина зоны (%)</label>
+                                        <input type="number" class="form-input" id="lcZoneWidth"
+                                               value="50" step="5" min="10" max="150">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Blackout (сек)</label>
+                                        <input type="number" class="form-input" id="lcBlackout"
+                                               value="3" step="0.5" min="1" max="10">
+                                    </div>
+                                </div>
+
+                                <div class="form-group" data-lc-advanced="true">
+                                    <label>Источник истории</label>
+                                    <select class="form-select" id="lcHistorySource">
+                                        <option value="symbol">Только выбранный инструмент</option>
+                                        <option value="all">Все инструменты Binance</option>
+                                    </select>
+                                </div>
+
+                                <!-- LC Analysis Info Block -->
+                                <div class="lc-analysis" id="lcAnalysis">
+                                    <div class="lc-analysis-row">
+                                        <span class="lc-analysis-label">📊 События:</span>
+                                        <span class="lc-analysis-value" id="lcEventCount">—</span>
+                                    </div>
+                                    <div class="lc-analysis-row">
+                                        <span class="lc-analysis-label">📉 Median drop:</span>
+                                        <span class="lc-analysis-value" id="lcMedianDrop">—</span>
+                                    </div>
+                                    <div class="lc-analysis-row">
+                                        <span class="lc-analysis-label">📈 Median rebound:</span>
+                                        <span class="lc-analysis-value" id="lcMedianRebound">—</span>
+                                    </div>
+                                    <div class="lc-analysis-row">
+                                        <span class="lc-analysis-label">🎯 Flush zone:</span>
+                                        <span class="lc-analysis-value" id="lcFlushZone">—</span>
+                                    </div>
+                                    <div class="lc-analysis-row">
+                                        <span class="lc-analysis-label">🏗️ Heatmap:</span>
+                                        <span class="lc-analysis-value" id="lcHeatmapScore">—</span>
+                                    </div>
+                                    <div class="lc-analysis-row lc-analysis-decision">
+                                        <span class="lc-analysis-label">Решение:</span>
+                                        <span class="lc-analysis-value" id="lcDecision">—</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button class="btn btn-success btn-full" id="btnStartTrade">
+                                🚀 СТАРТ
+                            </button>
+                            <button class="btn btn-danger btn-full" id="btnEmergencyStop" style="margin-top: 8px;">
+                                ⛔ СТОП ВСЕ
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Right: Active Tasks + Log -->
+                    <div class="trading-right">
+                        <div class="active-tasks-section">
+                            <div class="section-header">
+                                <span class="section-title">Активные задачи</span>
+                                <span class="toolbar-count" id="activeTaskCount">0</span>
+                            </div>
+                            <div id="activeTasksList">
+                                <div class="empty-state" style="padding: 20px;">
+                                    <span>Нет активных задач</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="log-section">
+                            <div class="section-header">
+                                <span class="section-title">Лог</span>
+                                <button class="btn btn-sm btn-outline" id="btnClearLog">Очистить</button>
+                            </div>
+                            <div class="log-window" id="logWindow">
+                                <div class="log-entry log-info">[--:--:--.---] Ожидание команд...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HISTORY TAB -->
+            <div class="tab-panel" id="panelHistory">
+                <div class="history-stats" id="historyStats">
+                    <div class="stat-card">
+                        <div class="stat-value" id="statTotal">0</div>
+                        <div class="stat-label">Всего сделок</div>
+                    </div>
+                    <div class="stat-card stat-success">
+                        <div class="stat-value" id="statSuccess">0</div>
+                        <div class="stat-label">Успешных</div>
+                    </div>
+                    <div class="stat-card stat-danger">
+                        <div class="stat-value" id="statFailed">0</div>
+                        <div class="stat-label">Неудач</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="statPnl">0.00</div>
+                        <div class="stat-label">Общий PnL (USDT)</div>
+                    </div>
+                </div>
+                <div class="data-table-wrapper" style="max-height: calc(100vh - 300px); overflow-y: auto;">
+                    <table class="data-table" id="historyTable">
+                        <thead>
+                            <tr>
+                                <th>Время</th>
+                                <th>Инструмент</th>
+                                <th>Биржа</th>
+                                <th>�'ход</th>
+                                <th>Закрытие</th>
+                                <th>Объём</th>
+                                <th>PnL</th>
+                                <th>Комиссия</th>
+                                <th>Фандинг (Итог)</th>
+                                <th>Статус</th>
+                                <th>Время (мс)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody">
+                            <tr><td colspan="11" class="empty-state">
+                                <span class="empty-state-icon">📋</span>
+                                Нет сделок
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SPREAD HISTORY TAB -->
+            <div class="tab-panel" id="panelSpreadhistory">
+                <div class="history-stats" id="spreadHistoryStats">
+                    <div class="stat-card">
+                        <div class="stat-value" id="spreadHistoryStatTotal">0</div>
+                        <div class="stat-label">Всего spread-сделок</div>
+                    </div>
+                    <div class="stat-card stat-success">
+                        <div class="stat-value" id="spreadHistoryStatClosed">0</div>
+                        <div class="stat-label">Закрытых</div>
+                    </div>
+                    <div class="stat-card stat-danger">
+                        <div class="stat-value" id="spreadHistoryStatError">0</div>
+                        <div class="stat-label">Ошибок</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="spreadHistoryStatPnl">0.00</div>
+                        <div class="stat-label">Общий Net PnL (USDT)</div>
+                    </div>
+                </div>
+                <div class="data-table-wrapper" style="max-height: calc(100vh - 300px); overflow-y: auto;">
+                    <table class="data-table" id="spreadHistoryTable">
+                        <thead>
+                            <tr>
+                                <th>Закрытие</th>
+                                <th>Открытие</th>
+                                <th>Инструмент</th>
+                                <th>Направление</th>
+                                <th>Статус</th>
+                                <th>Notional</th>
+                                <th>Entry Spread</th>
+                                <th>Realized PnL</th>
+                                <th>Комиссия</th>
+                                <th>Net PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody id="spreadHistoryTableBody">
+                            <tr><td colspan="10" class="empty-state">
+                                <span class="empty-state-icon">📋</span>
+                                Нет spread-сделок
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SETTINGS TAB -->
+            <div class="tab-panel" id="panelSettings">
+                <div class="settings-grid">
+                    <!-- API Keys -->
+                    <div class="settings-card">
+                        <h3>🔑 API Ключи — Binance</h3>
+                        <div class="form-group">
+                            <label>Public Key (API Key)</label>
+                            <input type="text" class="form-input" id="binancePublicKey" 
+                                   placeholder="Введите API ключ">
+                        </div>
+                        <div class="form-group">
+                            <label>Secret Key</label>
+                            <input type="password" class="form-input" id="binanceSecretKey" 
+                                   placeholder="Введите секретный ключ">
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-primary btn-sm" id="btnSaveBinanceKeys">
+                                Сохранить
+                            </button>
+                            <button class="btn btn-outline btn-sm" id="btnDeleteBinanceKeys">
+                                Удалить
+                            </button>
+                        </div>
+                        <div class="key-status" style="margin-top: 10px;">
+                            <span class="key-status-dot missing" id="binanceKeyIndicator"></span>
+                            <span id="binanceKeyStatus">Ключей нет — введите и сохраните</span>
+                        </div>
+                        <div id="binanceKeyFeedback" class="key-masked" style="margin-top: 8px;"></div>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>🔑 API Ключи — Bybit</h3>
+                        <div class="form-group">
+                            <label>Public Key (API Key)</label>
+                            <input type="text" class="form-input" id="bybitPublicKey"
+                                   placeholder="Введите API ключ">
+                        </div>
+                        <div class="form-group">
+                            <label>Secret Key</label>
+                            <input type="password" class="form-input" id="bybitSecretKey"
+                                   placeholder="Введите секретный ключ">
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-primary btn-sm" id="btnSaveBybitKeys">
+                                Сохранить
+                            </button>
+                            <button class="btn btn-outline btn-sm" id="btnDeleteBybitKeys">
+                                Удалить
+                            </button>
+                        </div>
+                        <div class="key-status" style="margin-top: 10px;">
+                            <span class="key-status-dot missing" id="bybitKeyIndicator"></span>
+                            <span id="bybitKeyStatus">Ключей нет — введите и сохраните</span>
+                        </div>
+                        <div id="bybitKeyFeedback" class="key-masked" style="margin-top: 8px;"></div>
+                    </div>
+
+                    <!-- Telegram -->
+                    <div class="settings-card">
+                        <h3>📱 Telegram уведомления</h3>
+                        <div class="form-group">
+                            <label>Bot Token</label>
+                            <input type="text" class="form-input" id="telegramToken" 
+                                   placeholder="123456789:ABC...">
+                        </div>
+                        <div class="form-group">
+                            <label>Chat ID</label>
+                            <input type="text" class="form-input" id="telegramChatId" 
+                                   placeholder="-1001234567890">
+                        </div>
+                        <div class="form-group">
+                            <label>Минуты до фандинга (уведомления)</label>
+                            <input type="text" class="form-input" id="telegramAlertMinutes" 
+                                   placeholder="30, 5" value="30, 5">
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-primary btn-sm" id="btnSaveTelegram">
+                                Сохранить
+                            </button>
+                            <button class="btn btn-outline btn-sm" id="btnTestTelegram">
+                                Тест
+                            </button>
+                        </div>
+                        <div id="telegramStatus" style="margin-top: 8px; font-size: 12px;"></div>
+                    </div>
+
+                    <!-- Password -->
+                    <div class="settings-card">
+                        <h3>🔒 Смена пароля</h3>
+                        <div class="form-group">
+                            <label>Текущий пароль</label>
+                            <input type="password" class="form-input" id="oldPassword" 
+                                   placeholder="••••••••">
+                        </div>
+                        <div class="form-group">
+                            <label>Новый пароль</label>
+                            <input type="password" class="form-input" id="newPassword" 
+                                   placeholder="••••••••">
+                        </div>
+                        <button class="btn btn-primary btn-sm" id="btnChangePassword">
+                            Изменить пароль
+                        </button>
+                        <div id="passwordStatus" style="margin-top: 8px; font-size: 12px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- �"��"��"� Status Bar �"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"��"� -->
+        <div class="status-bar">
+            <div class="exchange-status" id="statusBinance">
+                <span class="exchange-status-dot" id="dotBinance"></span>
+                <span>Binance</span>
+            </div>
+            <div class="exchange-status" id="statusBybit">
+                <span class="exchange-status-dot no-keys" id="dotBybit"></span>
+                <span>Bybit</span>
+            </div>
+            <div class="exchange-status" id="statusGate">
+                <span class="exchange-status-dot no-keys" id="dotGate"></span>
+                <span>Gate</span>
+            </div>
+            <div class="exchange-status" id="statusMexc">
+                <span class="exchange-status-dot no-keys" id="dotMexc"></span>
+                <span>MEXC</span>
+            </div>
+            <div class="exchange-status" id="statusOkx">
+                <span class="exchange-status-dot no-keys" id="dotOkx"></span>
+                <span>OKX</span>
+            </div>
+            <span class="status-spacer"></span>
+            <span class="status-time" id="utcClock">UTC: --:--:--</span>
+        </div>
+    </div>
+
+    <script src="/js/ws.js"></script>
+    <script src="/js/api/funding-api.js"></script>
+    <script src="/js/api/trading-api.js"></script>
+    <script src="/js/api/spread-api.js"></script>
+    <script src="/js/api/settings-api.js"></script>
+    <script src="/js/api/history-api.js"></script>
+    <script src="/js/funding.js"></script>
+    <script src="/vendor/echarts.min.js"></script>
+    <script src="/js/spread-chart.js"></script>
+    <script src="/js/spread/spread-state.js"></script>
+    <script src="/js/spread/spread-data.js"></script>
+    <script src="/js/spread/spread-chart-controller.js"></script>
+    <script src="/js/spread/spread-view.js"></script>
+    <script src="/js/spread-scanner.js"></script>
+    <script src="/js/spread-history.js"></script>
+    <script src="/js/trading.js"></script>
+    <script src="/js/history.js"></script>
+    <script src="/js/settings.js"></script>
+    <script src="/js/app.js"></script>
+</body>
+</html>
+
