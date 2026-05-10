@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Environment and secrets
+.env
+*.key
+
+# Runtime data
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/*.log
+data/*.png
+*.db
+*.log
+runtime-server.*.log
+funding-sniper-journal.log
+log1.txt
+
+# Frontend/build caches
+node_modules/
+dist/
+build/
+
+# Local temp/debug output
+tmp-debug/
+tmp-*
