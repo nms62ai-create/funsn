@@ -235,6 +235,8 @@ const Trading = {
             Object.assign(payload, this._getL1Payload());
         } else if (strategy === 'W') {
             Object.assign(payload, this._getWallPayload());
+        } else if (strategy === 'S') {
+            Object.assign(payload, this._getSdkPayload());
         }
 
         let taskId = null;
@@ -439,6 +441,7 @@ const Trading = {
     _setLCPanelMode(strategy) {
         const lcPanel = document.getElementById('lcPanel');
         const wallPanel = document.getElementById('wallPanel');
+        const sdkPanel = document.getElementById('sdkPanel');
         const title = document.querySelector('#lcPanel .lc-panel-title');
         const isLC = strategy === 'L' || strategy === 'L1';
         if (lcPanel) {
@@ -447,6 +450,9 @@ const Trading = {
         }
         if (wallPanel) {
             wallPanel.classList.toggle('visible', strategy === 'W');
+        }
+        if (sdkPanel) {
+            sdkPanel.classList.toggle('visible', strategy === 'S');
         }
         if (title) {
             title.textContent = strategy === 'L1' ? 'Liquidity Catch L1' : 'Liquidity Catch';
@@ -550,6 +556,27 @@ const Trading = {
             wall_ioc_offset_pct: parseFloat(document.getElementById('wallIocOffsetPct')?.value || '0.03'),
             wall_min_drop_pct: 0.0,
             wall_sdk_mode: document.getElementById('wallSdkMode')?.value || 'log_only',
+        };
+    },
+
+    _getSdkPayload() {
+        return {
+            sdk_mode: document.getElementById('sdkMode')?.value || 'primary',
+            sdk_prewarm_seconds: parseFloat(document.getElementById('sdkPrewarmSeconds')?.value || '180'),
+            sdk_entry_window_ms: parseInt(document.getElementById('sdkEntryWindowMs')?.value || '5000', 10),
+            sdk_max_holding_ms: parseInt(document.getElementById('sdkMaxHoldingMs')?.value || '5000', 10),
+            sdk_min_confidence: parseFloat(document.getElementById('sdkMinConfidence')?.value || '0.30'),
+            sdk_flow_window_ms: parseInt(document.getElementById('sdkFlowWindowMs')?.value || '150', 10),
+            sdk_extrema_window_ms: parseInt(document.getElementById('sdkExtremaWindowMs')?.value || '400', 10),
+            sdk_vpin_mid: parseFloat(document.getElementById('sdkVpinMid')?.value || '0.30'),
+            sdk_vpin_high: parseFloat(document.getElementById('sdkVpinHigh')?.value || '0.50'),
+            sdk_z_floor: parseFloat(document.getElementById('sdkZFloor')?.value || '1.0'),
+            sdk_velocity_threshold_aggr: parseFloat(document.getElementById('sdkVelocityAggr')?.value || '0.5'),
+            sdk_velocity_threshold_norm: parseFloat(document.getElementById('sdkVelocityNorm')?.value || '1.0'),
+            sdk_velocity_threshold_cons: parseFloat(document.getElementById('sdkVelocityCons')?.value || '1.5'),
+            sdk_extrema_guard_k: parseFloat(document.getElementById('sdkExtremaGuardK')?.value || '2.0'),
+            sdk_rv_scaling_enabled: (document.getElementById('sdkRvScaling')?.value || 'true') === 'true',
+            sdk_fixed_bucket_size: parseFloat(document.getElementById('sdkFixedBucketSize')?.value || '10.0'),
         };
     },
 

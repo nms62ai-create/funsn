@@ -54,6 +54,7 @@ class EntryStrategy(str, Enum):
     LIQUIDITY_CATCH = "L"   # buy-ladder before T0
     LIQUIDITY_CATCH_SIMPLE = "L1"  # simplified buy-ladder before T0
     BYBIT_WALL_LONG = "W"   # Bybit post-funding lower-wall long
+    SDK_ADAPTIVE = "S"      # SDK-driven adaptive long on SELL_EXHAUSTION
 
 
 class OrderSide(str, Enum):
@@ -189,6 +190,29 @@ class TradeTask:
     wall_ioc_offset_pct: float = 0.03
     wall_min_drop_pct: float = 0.0
     wall_sdk_mode: str = "log_only"
+    # S (SDK adaptive) strategy specific. All fields are optional; defaults
+    # mirror the funding-mode preset described in the PR3 design notes.
+    sdk_prewarm_seconds: float = 180.0        # stream subscription lead time (T0-N)
+    sdk_entry_window_ms: int = 5000           # max wall-clock after T0 to wait for a signal
+    sdk_max_holding_ms: int = 5000            # hard position timeout measured from T0
+    sdk_min_confidence: float = 0.3           # floor on Signal.confidence
+    sdk_flow_window_ms: int = 150             # SymbolConfig.flow_window_ms override
+    sdk_extrema_window_ms: int = 400          # SymbolConfig.price_extrema_window_ms override
+    sdk_flow_lambda: float = 0.3              # SymbolConfig.flow_lambda override
+    sdk_velocity_lambda: float = 0.3          # SymbolConfig.velocity_lambda override
+    sdk_vpin_mid: float = 0.3                 # SymbolConfig.vpin_mid override
+    sdk_vpin_high: float = 0.5                # SymbolConfig.vpin_high override
+    sdk_z_floor: float = 1.0                  # anti-noise absolute-Z gate
+    sdk_velocity_threshold_aggr: float = 0.5  # MAB arm AGGRESSIVE (sigma/sec)
+    sdk_velocity_threshold_norm: float = 1.0  # MAB arm NORMAL
+    sdk_velocity_threshold_cons: float = 1.5  # MAB arm CONSERVATIVE
+    sdk_rv_scaling_enabled: bool = True       # toggle RV-aware thresholds
+    sdk_rv_fast_lambda: float = 0.05
+    sdk_rv_slow_lambda: float = 0.004
+    sdk_extrema_guard_k: float = 2.0
+    sdk_min_buckets_for_vpin: int = 5
+    sdk_fixed_bucket_size: float = 10.0
+    sdk_mode: str = "primary"                 # "primary" | "log_only" | "off"
 
     @property
     def instrument_label(self) -> str:
@@ -232,6 +256,28 @@ class TradeTask:
             "wall_ioc_offset_pct": getattr(self, "wall_ioc_offset_pct", 0.03),
             "wall_min_drop_pct": getattr(self, "wall_min_drop_pct", 0.0),
             "wall_sdk_mode": getattr(self, "wall_sdk_mode", "log_only"),
+            # S (SDK adaptive) specific
+            "sdk_prewarm_seconds": getattr(self, "sdk_prewarm_seconds", 180.0),
+            "sdk_entry_window_ms": getattr(self, "sdk_entry_window_ms", 5000),
+            "sdk_max_holding_ms": getattr(self, "sdk_max_holding_ms", 5000),
+            "sdk_min_confidence": getattr(self, "sdk_min_confidence", 0.3),
+            "sdk_flow_window_ms": getattr(self, "sdk_flow_window_ms", 150),
+            "sdk_extrema_window_ms": getattr(self, "sdk_extrema_window_ms", 400),
+            "sdk_flow_lambda": getattr(self, "sdk_flow_lambda", 0.3),
+            "sdk_velocity_lambda": getattr(self, "sdk_velocity_lambda", 0.3),
+            "sdk_vpin_mid": getattr(self, "sdk_vpin_mid", 0.3),
+            "sdk_vpin_high": getattr(self, "sdk_vpin_high", 0.5),
+            "sdk_z_floor": getattr(self, "sdk_z_floor", 1.0),
+            "sdk_velocity_threshold_aggr": getattr(self, "sdk_velocity_threshold_aggr", 0.5),
+            "sdk_velocity_threshold_norm": getattr(self, "sdk_velocity_threshold_norm", 1.0),
+            "sdk_velocity_threshold_cons": getattr(self, "sdk_velocity_threshold_cons", 1.5),
+            "sdk_rv_scaling_enabled": getattr(self, "sdk_rv_scaling_enabled", True),
+            "sdk_rv_fast_lambda": getattr(self, "sdk_rv_fast_lambda", 0.05),
+            "sdk_rv_slow_lambda": getattr(self, "sdk_rv_slow_lambda", 0.004),
+            "sdk_extrema_guard_k": getattr(self, "sdk_extrema_guard_k", 2.0),
+            "sdk_min_buckets_for_vpin": getattr(self, "sdk_min_buckets_for_vpin", 5),
+            "sdk_fixed_bucket_size": getattr(self, "sdk_fixed_bucket_size", 10.0),
+            "sdk_mode": getattr(self, "sdk_mode", "primary"),
         }
 
 

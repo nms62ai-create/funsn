@@ -996,6 +996,24 @@ html, body {
     color: #14b8a6 !important;
 }
 
+.strategy-option-sdk label {
+    border-color: rgba(168, 85, 247, 0.3) !important;
+}
+
+.strategy-option-sdk input:checked + label {
+    border-color: #a855f7 !important;
+    background: rgba(168, 85, 247, 0.1) !important;
+    color: #a855f7 !important;
+}
+
+.strategy-letter-sdk {
+    color: #a855f7 !important;
+}
+
+.strategy-option-sdk input:checked + label .strategy-desc {
+    color: #a855f7 !important;
+}
+
 /* ─── LC Panel ──────────────────────────────────────────── */
 .lc-panel {
     display: none;
@@ -1021,6 +1039,14 @@ html, body {
 
 .wall-panel-title {
     color: #14b8a6;
+}
+
+.sdk-panel {
+    border-color: rgba(168, 85, 247, 0.25);
+}
+
+.sdk-panel-title {
+    color: #a855f7;
 }
 
 @keyframes lcSlideIn {

@@ -21,6 +21,9 @@ LIQUIDITY_CATCH_STRATEGIES = {
 BYBIT_WALL_STRATEGIES = {
     EntryStrategy.BYBIT_WALL_LONG,
 }
+SDK_ADAPTIVE_STRATEGIES = {
+    EntryStrategy.SDK_ADAPTIVE,
+}
 
 
 def _is_liquidity_catch_strategy(strategy: EntryStrategy) -> bool:
@@ -29,6 +32,10 @@ def _is_liquidity_catch_strategy(strategy: EntryStrategy) -> bool:
 
 def _is_bybit_wall_strategy(strategy: EntryStrategy) -> bool:
     return strategy in BYBIT_WALL_STRATEGIES
+
+
+def _is_sdk_adaptive_strategy(strategy: EntryStrategy) -> bool:
+    return strategy in SDK_ADAPTIVE_STRATEGIES
 
 
 class TaskManager:
@@ -250,6 +257,16 @@ class TaskManager:
                 "status_callback": self._status_callback,
             }
             executor = BybitWallExecutor(**executor_kwargs)
+        elif _is_sdk_adaptive_strategy(task.strategy):
+            from executor.sdk_executor import SDKExecutor
+            executor_kwargs = {
+                "task": task,
+                "exchange": exchange,
+                "db": self._db,
+                "log_callback": self._log_callback,
+                "status_callback": self._status_callback,
+            }
+            executor = SDKExecutor(**executor_kwargs)
         else:
             executor_kwargs = {
                 "task": task,

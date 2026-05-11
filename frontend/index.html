@@ -381,6 +381,13 @@
                                             <span class="strategy-desc">Simple LC</span>
                                         </label>
                                     </div>
+                                    <div class="strategy-option strategy-option-sdk">
+                                        <input type="radio" name="strategy" value="S" id="stratS">
+                                        <label for="stratS">
+                                            <span class="strategy-letter strategy-letter-sdk">S</span>
+                                            <span class="strategy-desc">SDK Adaptive</span>
+                                        </label>
+                                    </div>
                                 </div>
                             </div>
 
@@ -437,6 +444,110 @@
                                             <option value="log_only" selected>Log only</option>
                                             <option value="guard">Guard</option>
                                         </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ═══ SDK Adaptive Settings Panel ═══ -->
+                            <div class="lc-panel sdk-panel" id="sdkPanel">
+                                <div class="lc-panel-header">
+                                    <span class="lc-panel-title sdk-panel-title">🧠 SDK Adaptive</span>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Pre-warm (сек до T0)</label>
+                                        <input type="number" class="form-input" id="sdkPrewarmSeconds"
+                                               value="180" step="10" min="30" max="900">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Entry window (мс)</label>
+                                        <input type="number" class="form-input" id="sdkEntryWindowMs"
+                                               value="5000" step="500" min="500" max="60000">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Max holding (мс)</label>
+                                        <input type="number" class="form-input" id="sdkMaxHoldingMs"
+                                               value="5000" step="500" min="500" max="60000">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Min confidence</label>
+                                        <input type="number" class="form-input" id="sdkMinConfidence"
+                                               value="0.30" step="0.05" min="0" max="1">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Flow window (мс)</label>
+                                        <input type="number" class="form-input" id="sdkFlowWindowMs"
+                                               value="150" step="25" min="25" max="5000">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Extrema window (мс)</label>
+                                        <input type="number" class="form-input" id="sdkExtremaWindowMs"
+                                               value="400" step="50" min="50" max="10000">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>VPIN mid</label>
+                                        <input type="number" class="form-input" id="sdkVpinMid"
+                                               value="0.30" step="0.05" min="0.05" max="0.95">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>VPIN high</label>
+                                        <input type="number" class="form-input" id="sdkVpinHigh"
+                                               value="0.50" step="0.05" min="0.10" max="1">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Z floor</label>
+                                        <input type="number" class="form-input" id="sdkZFloor"
+                                               value="1.0" step="0.1" min="0" max="5">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Velocity thresholds (a/n/c)</label>
+                                        <div class="lc-weights-row">
+                                            <input type="number" class="form-input lc-weight-input" id="sdkVelocityAggr"
+                                                   value="0.5" step="0.1" min="0.1" max="5">
+                                            <span class="lc-weight-sep">/</span>
+                                            <input type="number" class="form-input lc-weight-input" id="sdkVelocityNorm"
+                                                   value="1.0" step="0.1" min="0.1" max="5">
+                                            <span class="lc-weight-sep">/</span>
+                                            <input type="number" class="form-input lc-weight-input" id="sdkVelocityCons"
+                                                   value="1.5" step="0.1" min="0.1" max="5">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>Extrema guard k</label>
+                                        <input type="number" class="form-input" id="sdkExtremaGuardK"
+                                               value="2.0" step="0.5" min="0" max="20">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>SDK mode</label>
+                                        <select class="form-select" id="sdkMode">
+                                            <option value="primary" selected>Primary</option>
+                                            <option value="log_only">Log only</option>
+                                            <option value="off">Off</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>RV scaling</label>
+                                        <select class="form-select" id="sdkRvScaling">
+                                            <option value="true" selected>Enabled</option>
+                                            <option value="false">Disabled</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Fixed bucket size</label>
+                                        <input type="number" class="form-input" id="sdkFixedBucketSize"
+                                               value="10.0" step="1" min="0.1" max="10000">
                                     </div>
                                 </div>
                             </div>

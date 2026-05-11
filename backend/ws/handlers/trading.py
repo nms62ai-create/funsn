@@ -57,6 +57,78 @@ def _create_w_payload(data: dict) -> dict:
     return payload
 
 
+def _create_s_payload(data: dict) -> dict:
+    payload = dict(data)
+
+    sdk_mode = str(data.get("sdk_mode", "primary") or "primary").lower()
+    if sdk_mode not in {"primary", "log_only", "off"}:
+        raise ValueError("sdk_mode must be primary, log_only, or off")
+
+    prewarm = float(data.get("sdk_prewarm_seconds", 180.0) or 180.0)
+    if prewarm < 30.0 or prewarm > 900.0:
+        raise ValueError("sdk_prewarm_seconds must be between 30 and 900")
+
+    entry_window_ms = int(data.get("sdk_entry_window_ms", 5000) or 5000)
+    if entry_window_ms < 500 or entry_window_ms > 60_000:
+        raise ValueError("sdk_entry_window_ms must be between 500 and 60000")
+
+    max_holding_ms = int(data.get("sdk_max_holding_ms", 5000) or 5000)
+    if max_holding_ms < 500 or max_holding_ms > 60_000:
+        raise ValueError("sdk_max_holding_ms must be between 500 and 60000")
+
+    min_conf = float(data.get("sdk_min_confidence", 0.3) or 0.3)
+    if min_conf < 0.0 or min_conf > 1.0:
+        raise ValueError("sdk_min_confidence must be between 0 and 1")
+
+    flow_window_ms = int(data.get("sdk_flow_window_ms", 150) or 150)
+    if flow_window_ms < 25 or flow_window_ms > 5000:
+        raise ValueError("sdk_flow_window_ms must be between 25 and 5000")
+
+    extrema_window_ms = int(data.get("sdk_extrema_window_ms", 400) or 400)
+    if extrema_window_ms < 50 or extrema_window_ms > 10_000:
+        raise ValueError("sdk_extrema_window_ms must be between 50 and 10000")
+
+    vpin_mid = float(data.get("sdk_vpin_mid", 0.3) or 0.3)
+    vpin_high = float(data.get("sdk_vpin_high", 0.5) or 0.5)
+    if not (0.0 < vpin_mid < 1.0 and 0.0 < vpin_high <= 1.0):
+        raise ValueError("sdk_vpin_mid and sdk_vpin_high must be in (0, 1]")
+    if vpin_mid >= vpin_high:
+        raise ValueError("sdk_vpin_mid must be strictly less than sdk_vpin_high")
+
+    v_aggr = float(data.get("sdk_velocity_threshold_aggr", 0.5) or 0.5)
+    v_norm = float(data.get("sdk_velocity_threshold_norm", 1.0) or 1.0)
+    v_cons = float(data.get("sdk_velocity_threshold_cons", 1.5) or 1.5)
+    if not (v_aggr < v_norm < v_cons):
+        raise ValueError(
+            "sdk_velocity_threshold_aggr < sdk_velocity_threshold_norm < sdk_velocity_threshold_cons required"
+        )
+
+    payload.update({
+        "sdk_mode": sdk_mode,
+        "sdk_prewarm_seconds": prewarm,
+        "sdk_entry_window_ms": entry_window_ms,
+        "sdk_max_holding_ms": max_holding_ms,
+        "sdk_min_confidence": min_conf,
+        "sdk_flow_window_ms": flow_window_ms,
+        "sdk_extrema_window_ms": extrema_window_ms,
+        "sdk_flow_lambda": float(data.get("sdk_flow_lambda", 0.3) or 0.3),
+        "sdk_velocity_lambda": float(data.get("sdk_velocity_lambda", 0.3) or 0.3),
+        "sdk_vpin_mid": vpin_mid,
+        "sdk_vpin_high": vpin_high,
+        "sdk_z_floor": float(data.get("sdk_z_floor", 1.0) or 1.0),
+        "sdk_velocity_threshold_aggr": v_aggr,
+        "sdk_velocity_threshold_norm": v_norm,
+        "sdk_velocity_threshold_cons": v_cons,
+        "sdk_rv_scaling_enabled": bool(data.get("sdk_rv_scaling_enabled", True)),
+        "sdk_rv_fast_lambda": float(data.get("sdk_rv_fast_lambda", 0.05) or 0.05),
+        "sdk_rv_slow_lambda": float(data.get("sdk_rv_slow_lambda", 0.004) or 0.004),
+        "sdk_extrema_guard_k": float(data.get("sdk_extrema_guard_k", 2.0) or 2.0),
+        "sdk_min_buckets_for_vpin": int(data.get("sdk_min_buckets_for_vpin", 5) or 5),
+        "sdk_fixed_bucket_size": float(data.get("sdk_fixed_bucket_size", 10.0) or 10.0),
+    })
+    return payload
+
+
 async def handle_create_task(ctx, ws, data, reply):
     strategy = str(data.get("strategy", "A") or "A").upper()
     if strategy == "L1":
@@ -64,6 +136,12 @@ async def handle_create_task(ctx, ws, data, reply):
     elif strategy == "W":
         try:
             data = _create_w_payload(data)
+        except ValueError as exc:
+            await reply("error", {"message": str(exc)})
+            return
+    elif strategy == "S":
+        try:
+            data = _create_s_payload(data)
         except ValueError as exc:
             await reply("error", {"message": str(exc)})
             return
@@ -123,6 +201,27 @@ async def handle_create_task(ctx, ws, data, reply):
         wall_ioc_offset_pct=float(data.get("wall_ioc_offset_pct", 0.03)),
         wall_min_drop_pct=float(data.get("wall_min_drop_pct", 0.0)),
         wall_sdk_mode=str(data.get("wall_sdk_mode", "log_only")),
+        sdk_mode=str(data.get("sdk_mode", "primary")),
+        sdk_prewarm_seconds=float(data.get("sdk_prewarm_seconds", 180.0)),
+        sdk_entry_window_ms=int(data.get("sdk_entry_window_ms", 5000)),
+        sdk_max_holding_ms=int(data.get("sdk_max_holding_ms", 5000)),
+        sdk_min_confidence=float(data.get("sdk_min_confidence", 0.3)),
+        sdk_flow_window_ms=int(data.get("sdk_flow_window_ms", 150)),
+        sdk_extrema_window_ms=int(data.get("sdk_extrema_window_ms", 400)),
+        sdk_flow_lambda=float(data.get("sdk_flow_lambda", 0.3)),
+        sdk_velocity_lambda=float(data.get("sdk_velocity_lambda", 0.3)),
+        sdk_vpin_mid=float(data.get("sdk_vpin_mid", 0.3)),
+        sdk_vpin_high=float(data.get("sdk_vpin_high", 0.5)),
+        sdk_z_floor=float(data.get("sdk_z_floor", 1.0)),
+        sdk_velocity_threshold_aggr=float(data.get("sdk_velocity_threshold_aggr", 0.5)),
+        sdk_velocity_threshold_norm=float(data.get("sdk_velocity_threshold_norm", 1.0)),
+        sdk_velocity_threshold_cons=float(data.get("sdk_velocity_threshold_cons", 1.5)),
+        sdk_rv_scaling_enabled=bool(data.get("sdk_rv_scaling_enabled", True)),
+        sdk_rv_fast_lambda=float(data.get("sdk_rv_fast_lambda", 0.05)),
+        sdk_rv_slow_lambda=float(data.get("sdk_rv_slow_lambda", 0.004)),
+        sdk_extrema_guard_k=float(data.get("sdk_extrema_guard_k", 2.0)),
+        sdk_min_buckets_for_vpin=int(data.get("sdk_min_buckets_for_vpin", 5)),
+        sdk_fixed_bucket_size=float(data.get("sdk_fixed_bucket_size", 10.0)),
     )
     if data.get("auto_start"):
         await ctx.task_manager.start_task(task["id"])
