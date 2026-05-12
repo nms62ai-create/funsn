@@ -472,7 +472,15 @@ class LiquidityCatchExecutor:
             await asyncio.sleep(0.01)
 
     async def _run_phase_5_reconciliation(self):
-        """Reconciliation Phase. Verify exchange state."""
+        """Reconciliation Phase. Verify exchange state.
+
+        After blackout, fills may still be settling on the exchange side
+        (Binance positionRisk can lag 200-1000ms behind a fresh fill).
+        When the shadow position inferred fills during blackout but the
+        first exposure check returns 0, we retry up to 3 times with
+        increasing backoff to avoid a premature NO_TRADE that leaves a
+        real position unmanaged.
+        """
         from storage.models import TradeStatus
 
         self._set_state(TaskState.RECONCILING)
@@ -483,7 +491,29 @@ class LiquidityCatchExecutor:
 
         await asyncio.sleep(0.5)
 
-        exposure = await self._exchange.get_symbol_exposure(self._task.symbol)
+        # Retry exposure check when we have reason to believe a fill is in-flight.
+        inferred_qty = float(getattr(self._shadow, "inferred_qty", 0.0) or 0.0)
+        max_retries = 3 if inferred_qty > 0 else 1
+        retry_delays = [0.5, 1.0, 1.5]  # seconds between retries
+
+        exposure = None
+        for attempt in range(max_retries):
+            exposure = await self._exchange.get_symbol_exposure(self._task.symbol)
+            if exposure:
+                pos_qty = float(exposure.get("position_qty", 0.0) or 0.0)
+                if pos_qty != 0.0:
+                    break  # found the position
+                if attempt < max_retries - 1:
+                    delay = retry_delays[attempt] if attempt < len(retry_delays) else 1.0
+                    self._log_nowait(
+                        f"Recon retry {attempt + 1}/{max_retries}: position_qty=0 but "
+                        f"inferred_qty={inferred_qty:.6f}. Waiting {delay:.1f}s..."
+                    )
+                    await asyncio.sleep(delay)
+            else:
+                if attempt < max_retries - 1:
+                    await asyncio.sleep(0.5)
+
         if exposure:
             self._shadow_position_qty = float(exposure.get("position_qty", 0.0))
             self._shadow.reconcile(
@@ -634,7 +664,30 @@ class LiquidityCatchExecutor:
             await asyncio.sleep(0.2)
 
         self._log_nowait("Closing Managed Position...")
-        await self._exchange.market_close(self._task.symbol, "SELL", managed_qty)
+        close_result = await self._exchange.market_close(self._task.symbol, "SELL", managed_qty)
+
+        # Verify the close actually went through (same guard as L1).
+        close_status = str(getattr(close_result, "status", "") or "").upper()
+        if close_status in ("NO_POSITION", "ERROR"):
+            self._log_nowait(
+                f"L market_close returned {close_status}. Verifying exposure...",
+                "WARNING",
+            )
+            await asyncio.sleep(0.5)
+            exposure_fn = getattr(self._exchange, "get_symbol_exposure", None)
+            if callable(exposure_fn):
+                exposure = await exposure_fn(self._task.symbol)
+                pos_qty = float((exposure or {}).get("position_qty", 0.0) or 0.0)
+                if abs(pos_qty) > 0:
+                    close_side = "SELL" if pos_qty > 0 else "BUY"
+                    self._log_nowait(
+                        f"L residual position found: qty={pos_qty:.6f}. Retrying close ({close_side})...",
+                        "WARNING",
+                    )
+                    await self._exchange.market_close(
+                        self._task.symbol, close_side, abs(pos_qty),
+                        suppress_reduceonly_reject_log=True,
+                    )
 
         self._set_state(TaskState.DONE)
         self._trade_record.status = TradeStatus.SUCCESS.value
@@ -677,7 +730,32 @@ class LiquidityCatchExecutor:
             self._trade_record.close_price = last_mark
 
         self._log_nowait("L1 closing managed position...")
-        await self._exchange.market_close(self._task.symbol, "SELL", managed_qty)
+        close_result = await self._exchange.market_close(self._task.symbol, "SELL", managed_qty)
+
+        # Verify the close actually went through. On Binance, reduceOnly can
+        # return NO_POSITION if the position hasn't settled yet or if there's
+        # a side mismatch. In that case we must retry with an exposure check.
+        close_status = str(getattr(close_result, "status", "") or "").upper()
+        if close_status in ("NO_POSITION", "ERROR"):
+            self._log_nowait(
+                f"L1 market_close returned {close_status}. Verifying exposure...",
+                "WARNING",
+            )
+            await asyncio.sleep(0.5)
+            exposure_fn = getattr(self._exchange, "get_symbol_exposure", None)
+            if callable(exposure_fn):
+                exposure = await exposure_fn(self._task.symbol)
+                pos_qty = float((exposure or {}).get("position_qty", 0.0) or 0.0)
+                if abs(pos_qty) > 0:
+                    close_side = "SELL" if pos_qty > 0 else "BUY"
+                    self._log_nowait(
+                        f"L1 residual position found: qty={pos_qty:.6f}. Retrying close ({close_side})...",
+                        "WARNING",
+                    )
+                    await self._exchange.market_close(
+                        self._task.symbol, close_side, abs(pos_qty),
+                        suppress_reduceonly_reject_log=True,
+                    )
 
         self._set_state(TaskState.DONE)
         self._trade_record.status = TradeStatus.SUCCESS.value
@@ -720,12 +798,26 @@ class LiquidityCatchExecutor:
 
         no_trade = self._trade_record.status == TradeStatus.NO_TRADE.value
         safety_wait_s = float(getattr(self._task, "lc_safety_wait_s", 5.0) or 0.0)
-        if safety_wait_s > 0 and not no_trade:
+        # Always wait before the exposure check — even in NO_TRADE scenarios.
+        # A lagging fill on Binance can appear 200-1000ms after cancel_all
+        # returns, and skipping the wait in NO_TRADE was the root cause of
+        # residual positions being missed (the fill arrives after finalize).
+        if safety_wait_s > 0:
             await asyncio.sleep(safety_wait_s)
 
-        exposure = await _read_exposure()
-        open_orders = _open_orders_count(exposure)
-        residual_qty = float((exposure or {}).get("position_qty", 0.0) or 0.0)
+        # Retry exposure check up to 3 times with backoff to catch lagging fills.
+        exposure = {}
+        open_orders = 0
+        residual_qty = 0.0
+        for _attempt in range(3):
+            exposure = await _read_exposure()
+            open_orders = _open_orders_count(exposure)
+            residual_qty = float((exposure or {}).get("position_qty", 0.0) or 0.0)
+            if abs(residual_qty) > 0 or open_orders > 0:
+                break  # found something — handle it below
+            if _attempt < 2:
+                await asyncio.sleep(0.5)
+
         self._log_nowait(
             f"Post-trade cleanup check: open_orders={open_orders} position_qty={residual_qty:.6f}"
         )

@@ -21,6 +21,7 @@ def _create_l1_payload(data: dict) -> dict:
         "lc_history_source": "all",
         "lc_heatmap_threshold": 8.0,
         "lc_management_timeout_s": 3.0,
+        "lc_safety_wait_s": 1.0,
     })
     return payload
 
